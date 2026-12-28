@@ -69,6 +69,12 @@ tidy *args: _up
 run *args: _up
     {{ _dce }} cargo run -- --no-open --host 0.0.0.0 --port {{ port }} {{ args }}
 
+# Build the release binary in the dev container. The workspace is bind mounted, so the result
+# lands in target/release on the host too.
+[doc("Build the release binary in the dev container")]
+build: _up
+    {{ _dce }} cargo build --release --locked
+
 # Everything CI checks, in one command
 ci: lint
     {{ _dce }} cargo test --locked
@@ -177,15 +183,22 @@ upgrade-deps: (_host_only "upgrade-deps")
 
 _unit_dir := env("XDG_CONFIG_HOME", env("HOME") + "/.config") + "/systemd/user"
 
-# Install and start the login service (needs `cargo install --path .` first)
-install-service: (_host_only "install-service")
-    @test -x "$HOME/.cargo/bin/gh-web-dash" \
-      || (echo "gh-web-dash is not installed — run: cargo install --path ." && exit 1)
+# The unit runs the binary from ~/.cargo/bin rather than from this checkout, so that the service
+# keeps working when the checkout moves or `target` is cleaned. `install` replaces the file rather
+# than writing into it, which is what makes this safe while the service is running.
+#
+# This restarts the service rather than using `enable --now`, which leaves an already running
+# service alone. A re-run has just built a new binary, and may have changed the port, so the
+# service has to pick those up.
+[doc("Build the binary, then install it and the login service, and start the service")]
+install-service: (_host_only "install-service") build
+    install -D -m 755 target/release/gh-web-dash "$HOME/.cargo/bin/gh-web-dash"
     mkdir -p {{ _unit_dir }}
     sed 's/--port 8421/--port {{ service_port }}/' \
       dist/gh-web-dash.service > {{ _unit_dir }}/gh-web-dash.service
     systemctl --user daemon-reload
-    systemctl --user enable --now gh-web-dash.service
+    systemctl --user enable gh-web-dash.service
+    systemctl --user restart gh-web-dash.service
     @echo "Dashboard at http://127.0.0.1:{{ service_port }}"
 
 # Stop, disable, and remove the login service
@@ -194,7 +207,7 @@ uninstall-service: (_host_only "uninstall-service")
     rm -f {{ _unit_dir }}/gh-web-dash.service
     systemctl --user daemon-reload
 
-# Restart the service after reinstalling the binary
+# Restart the service
 restart-service: (_host_only "restart-service")
     systemctl --user restart gh-web-dash.service
 

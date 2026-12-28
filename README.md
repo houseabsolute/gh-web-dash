@@ -24,21 +24,22 @@ Options:
 
 On Linux with systemd, [`dist/gh-web-dash.service`](dist/gh-web-dash.service) is a **user** unit —
 it starts when you log in, runs as you, and so can reach your `gh` credentials and your
-`~/.config/gh-web-dash`. Install the binary, then the service:
+`~/.config/gh-web-dash`. Install it with:
 
-    cargo install --path .
     just install-service
 
-That copies the unit into `~/.config/systemd/user`, enables it, and starts it. The dashboard is then
-at <http://127.0.0.1:8421> — a fixed port, because the default OS-assigned one changes on every
-restart and a long-running dashboard has to be bookmarkable. It is not the `8420` that `just run`
-uses: those are both dashboards, and sharing a port means whichever starts second fails to bind. To
-change it, set `service_port` in the `Justfile` and re-run `just install-service`.
+That builds the binary in the dev container and installs it to `~/.cargo/bin`, then copies the unit
+into `~/.config/systemd/user`, enables it, and starts it. The dashboard is then at
+<http://127.0.0.1:8421> — a fixed port, because the default OS-assigned one changes on every restart
+and a long-running dashboard has to be bookmarkable. It is not the `8420` that `just run` uses:
+those are both dashboards, and sharing a port means whichever starts second fails to bind. To change
+it, set `service_port` in the `Justfile` and re-run `just install-service`. Re-run it to pick up new
+code too.
 
 The rest:
 
     just service-logs      # journalctl -f for the service
-    just restart-service   # after a `cargo install --path .`
+    just restart-service   # restart it
     just uninstall-service # stop, disable, remove the unit
 
 By default a user session's units stop when you log out. To keep the dashboard running across
@@ -50,7 +51,9 @@ If your `gh` credentials live in a keyring unlocked by your graphical session, c
 `graphical-session.target` so the service starts after the keyring rather than racing it.
 
 Unlike everything under Development below, these recipes run on the host, not in the container: a
-systemd user unit has to live in your real session to see your login.
+systemd user unit has to live in your real session to see your login. The one exception is the build
+step of `just install-service`, which runs in the container. That binary links against the
+container's glibc, so it needs a host with a glibc at least as new.
 
 ## Development
 
@@ -77,6 +80,7 @@ they also work from a shell that is already inside it:
     just lint --all    # precious lint
     just tidy --all    # precious tidy
     just run           # the dashboard, on port 8420
+    just build         # a release binary, in target/release
     just shell         # a shell in the container
     just ci            # everything CI checks
     just rebuild       # recreate the container (on the host)
