@@ -5,7 +5,7 @@
 //! place that decides what to skip, kept pure so the ordering — which is the
 //! whole design — can be tested exhaustively.
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 /// A repository untouched for this long is assumed dormant, unless it has runs.
@@ -121,7 +121,7 @@ pub struct RepoFacts<'a> {
 /// scheduled-only workflow in a dormant repository would be unreachable, since
 /// `ignore` globs can only subtract.
 #[must_use]
-pub fn decide(f: &RepoFacts, now: DateTime<Utc>) -> Decision {
+pub fn decide(f: &RepoFacts, now: Timestamp) -> Decision {
     match f.user_override {
         Some(Override::Exclude) => return Decision::Skipped(SkipReason::Muted),
         Some(Override::Include) => return Decision::Included,
@@ -141,22 +141,22 @@ pub fn decide(f: &RepoFacts, now: DateTime<Utc>) -> Decision {
 
 /// Unparsable or missing timestamps count as fresh: skipping a repository we
 /// know nothing about would hide it with no way for the user to notice.
-fn is_stale(pushed_at: Option<&str>, now: DateTime<Utc>) -> bool {
+fn is_stale(pushed_at: Option<&str>, now: Timestamp) -> bool {
     let Some(raw) = pushed_at else { return false };
-    let Ok(pushed) = DateTime::parse_from_rfc3339(raw) else {
+    let Ok(pushed) = raw.parse::<Timestamp>() else {
         return false;
     };
-    pushed.with_timezone(&Utc) < now - Duration::days(STALE_DAYS)
+    // A `Timestamp` has no time zone, so it cannot do calendar days. A fixed 24 hours per day is
+    // what we want here anyway.
+    pushed < now - SignedDuration::from_hours(24 * STALE_DAYS)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn now() -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339("2026-08-04T00:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc)
+    fn now() -> Timestamp {
+        "2026-08-04T00:00:00Z".parse().unwrap()
     }
 
     fn facts() -> RepoFacts<'static> {

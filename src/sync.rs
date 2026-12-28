@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
-use chrono::{Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
 
 use crate::config::Config;
@@ -55,7 +55,7 @@ impl SyncState {
 
     fn record_success(&self, rate_limit: Option<i64>) {
         let mut s = self.inner.lock().unwrap();
-        s.last_success = Some(Utc::now().to_rfc3339());
+        s.last_success = Some(Timestamp::now().to_string());
         if rate_limit.is_some() {
             s.rate_limit_remaining = rate_limit;
         }
@@ -118,7 +118,7 @@ pub fn apply_decision(store: &Store, cfg: &Config, full_name: &str) -> Result<De
             pushed_at: facts.pushed_at.as_deref(),
             has_runs: facts.has_runs,
         },
-        Utc::now(),
+        Timestamp::now(),
     );
     store.set_repo_decision(
         full_name,
@@ -220,7 +220,7 @@ pub async fn sync_runs(client: &Client, store: &Store, state: &SyncState, curren
         state.advance_cycle();
     }
 
-    let cutoff = (Utc::now() - Duration::days(RETENTION_DAYS)).to_rfc3339();
+    let cutoff = (Timestamp::now() - SignedDuration::from_hours(24 * RETENTION_DAYS)).to_string();
     if let Err(e) = store.prune_before(&cutoff) {
         tracing::warn!("prune failed: {e}");
     }
@@ -256,8 +256,8 @@ mod tests {
     fn runs_body(id: i64, branch: &str, login: &str, actor_type: &str) -> serde_json::Value {
         // Relative to now, because `sync_runs` prunes anything older than RETENTION_DAYS. A fixed
         // date makes these tests start failing once it ages out.
-        let started = Utc::now() - Duration::hours(1);
-        let updated = started + Duration::minutes(5);
+        let started = Timestamp::now() - SignedDuration::from_hours(1);
+        let updated = started + SignedDuration::from_mins(5);
         serde_json::json!({
             "workflow_runs": [{
                 "id": id,
@@ -267,8 +267,8 @@ mod tests {
                 "conclusion": "success",
                 "head_sha": "abc123",
                 "html_url": format!("https://github.com/autarch/a/actions/runs/{id}"),
-                "run_started_at": started.to_rfc3339(),
-                "updated_at": updated.to_rfc3339(),
+                "run_started_at": started.to_string(),
+                "updated_at": updated.to_string(),
                 "actor": {"login": login, "type": actor_type},
                 "head_commit": {"message": "Do a thing"}
             }]
