@@ -1,15 +1,15 @@
 [tools]
-just = "1.59.0"
+just = "1.60.0"
 # oxfmt is an npm package, so it needs a node runtime. Without this the
 # container has no node and oxfmt dies with exit 127 — GitHub runners happen to
 # ship node, so CI does not notice.
-node = "26.14.0"
-"npm:@devcontainers/cli" = "0.91.0"
-"npm:oxfmt" = "0.81.0"
+node = "26.15.1"
+"npm:@devcontainers/cli" = "0.93.0"
+"npm:oxfmt" = "0.84.0"
 typos = "1.53.0"
 zizmor = "1.33.1"
 "cargo:cargo-edit" = "0.13.14"
-"github:houseabsolute/omegasort" = "0.2.1"
+"github:houseabsolute/omegasort" = "0.3.0"
 "github:houseabsolute/precious" = "1.0.0"
 
 [settings]
